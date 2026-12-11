@@ -12,6 +12,7 @@ import hashlib
 import json
 import math
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -168,6 +169,23 @@ def _qwen_backend_signature_token(qwen_model_path: str | None) -> str:
     return "ai_" + _hash_text(raw, length=20)
 
 
+def _video_content_identity(video_file: str) -> str:
+    """Use stable content identity for Gradio-managed uploads."""
+    path = Path(video_file).resolve()
+    upload_dir = Path(ROOT_DIR, "input", "gradio_uploads").resolve()
+
+    if path.parent.parent == upload_dir:
+        content_hash = path.parent.name
+
+        if (
+            len(content_hash) == 64
+            and all(c in "0123456789abcdef" for c in content_hash)
+        ):
+            return f"gradio_sha256:{content_hash}"
+
+    return str(path.stat().st_mtime_ns)
+
+
 def _video_signature(video_file: str, enable_ai: bool, qwen_model_path: str | None) -> str:
     stat = os.stat(video_file)
     model_token = "no_ai"
@@ -177,7 +195,7 @@ def _video_signature(video_file: str, enable_ai: bool, qwen_model_path: str | No
         ANALYSIS_VERSION,
         os.path.abspath(video_file),
         str(stat.st_size),
-        str(stat.st_mtime_ns),
+        _video_content_identity(video_file),
         model_token,
         str(_qwen_max_windows()) if enable_ai else '0',
     ])
