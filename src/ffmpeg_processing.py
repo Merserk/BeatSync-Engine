@@ -371,10 +371,13 @@ def concatenate_videos_ffmpeg(video_files: List[str], output_file: str,
                               end_time: float = None, use_nvenc: bool = False,
                               gpu_encoder: str = 'h264_nvenc', fps: float = 30.0,
                               temp_dir: str = None, output_duration: float = None,
-                              clip_frame_counts: List[int] = None) -> str:
+                              clip_frame_counts: List[int] = None,
+                              audio_codec: str = 'pcm_s24le') -> str:
     """Assemble one frame-locked timeline and commit the verified output atomically."""
     if not video_files:
         raise ValueError('No clips to concatenate')
+    if audio_codec not in ('pcm_s24le', 'aac'):
+        raise ValueError(f'Unsupported audio codec: {audio_codec}')
     fps_string(fps)
     temp_dir = temp_dir or os.path.dirname(os.path.abspath(output_file))
     os.makedirs(temp_dir, exist_ok=True)
@@ -417,7 +420,12 @@ def concatenate_videos_ffmpeg(video_files: List[str], output_file: str,
                 cmd += ['-i', audio_file]
             cmd += ['-map', '0:v:0']
             if audio_file:
-                cmd += ['-map', '1:a:0', '-c:a', 'pcm_s24le', '-ar', '48000',
+                cmd += ['-map', '1:a:0', '-c:a', audio_codec]
+
+                if audio_codec == 'aac':
+                    cmd += ['-b:a', '320k']
+
+                cmd += ['-ar', '48000',
                         '-af', 'asetpts=PTS-STARTPTS']
             if copy:
                 cmd += ['-c:v', 'copy']

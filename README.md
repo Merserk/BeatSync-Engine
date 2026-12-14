@@ -181,6 +181,13 @@ Common values:
 
 Under **Advanced Settings**, **Auto speed clip control** and **Avoid text** are enabled by default.
 
+The **Audio codec** setting controls the audio format of the exported video:
+
+*   **PCM 24-bit (Lossless)** — default; preserves the existing high-quality audio export.
+*   **AAC 320 kbps (Compatibility)** — provides wider media player compatibility and smaller audio streams.
+
+Both options use a 48 kHz sample rate.
+
 ### 3. Choose processing mode
 
 | Mode | Output | Best for |
@@ -213,7 +220,17 @@ Stage 5 ended in 192 seconds.
 Total time processing: 217 seconds
 ```
 
-The UI displays an H.264/AAC browser preview and success statistics after the render finishes. **Download exported video** provides the original selected export (including PCM 24-bit audio) from `output/`.
+The UI displays an H.264/AAC browser preview and success statistics after the render finishes. **Download exported video** provides the original selected export from `output/`, using PCM 24-bit audio by default or AAC 320 kbps when selected under Advanced Settings.
+
+### Optional: Command-line audio codec
+
+When using the command-line interface, select AAC audio with `--audio-codec aac`:
+
+```powershell
+.\bin\python-3.13.17-embed-amd64\python.exe src/video_processor.py "music.mp3" "input/video" --audio-codec aac -o "output/music_video.mp4"
+```
+
+Omitting `--audio-codec` retains the default 24-bit PCM audio export. Use `--help` to display all available command-line options.
 
 ---
 
@@ -339,7 +356,7 @@ Best for:
 
 ### ProRes 422 HQ
 
-Encodes selected source intervals directly to 10-bit 4:2:2 ProRes 422 HQ (`.mov`) with exact frame counts, speed control, and PCM 24-bit audio, using Vulkan compute encoding on supported discrete GPUs with CPU fallback. Stream-copy assembly avoids re-encoding.
+Encodes selected source intervals directly to 10-bit 4:2:2 ProRes 422 HQ (`.mov`) with exact frame counts, speed control, and PCM 24-bit audio by default (optional AAC 320 kbps), using Vulkan compute encoding on supported discrete GPUs with CPU fallback. Stream-copy assembly avoids re-encoding.
 
 Best for:
 

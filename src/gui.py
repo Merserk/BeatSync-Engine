@@ -395,13 +395,19 @@ def _as_existing_source_paths(file_paths: VideoFilesInput) -> list[str]:
     return [path for path in (_as_existing_source_path(p) for p in file_paths) if path]
 
 
-def _process_video_impl(audio_file: str, video_files: VideoFilesInput,
-                       output_filename: str, processing_mode: str,
-                       custom_fps: float, auto_speed_clip_control: bool,
-                       avoid_text_clips: bool,
-                       session_state: dict,
-                       progress_callback: Callable[[str], None] | None = None,
-                       console_logger: StageConsoleLogger | None = None) -> StatusResult:
+def _process_video_impl(
+    audio_file: str,
+    video_files: VideoFilesInput,
+    output_filename: str,
+    processing_mode: str,
+    custom_fps: float,
+    auto_speed_clip_control: bool,
+    avoid_text_clips: bool,
+    session_state: dict,
+    progress_callback: Callable[[str], None] | None = None,
+    console_logger: StageConsoleLogger | None = None,
+    audio_codec: str = 'pcm_s24le',
+) -> StatusResult:
     total_started = time.perf_counter()
     session_state['export_path'] = None
     try:
@@ -506,6 +512,7 @@ def _process_video_impl(audio_file: str, video_files: VideoFilesInput,
             use_gpu=use_gpu, gpu_encoder=gpu_encoder, fps=output_fps,
             auto_speed_clip_control=bool(auto_speed_clip_control),
             avoid_text_clips=bool(avoid_text_clips),
+            audio_codec=audio_codec,
         )
 
         # Move to output folder
@@ -531,7 +538,11 @@ def _process_video_impl(audio_file: str, video_files: VideoFilesInput,
         # Generate status message based on mode
         gpu_info = f"⚡ GPU: {GPU_INFO}" if use_gpu else "💻 CPU"
         fps_info = f"{output_fps:.2f} FPS (custom)" if custom_fps else f"{output_fps:.2f} FPS (auto-detected)"
-        audio_info = "PCM 24-bit (48kHz)"
+        audio_info = (
+            "AAC 320 kbps (48kHz)"
+            if audio_codec == 'aac'
+            else "PCM 24-bit (48kHz)"
+        )
         
         if is_prores:
             codec_info = "ProRes 422 HQ (.mov)"
@@ -577,6 +588,7 @@ def process_video(audio_file: str, video_files: VideoFilesInput,
                  output_filename: str, processing_mode: str,
                  custom_fps: float, auto_speed_clip_control: bool,
                  avoid_text_clips: bool,
+                 audio_codec: str,
                  session_state: dict) -> Iterator[ExportResult]:
     status_queue: queue.Queue[str | None] = queue.Queue()
     result_queue: queue.Queue[StatusResult] = queue.Queue(maxsize=1)
@@ -601,6 +613,7 @@ def process_video(audio_file: str, video_files: VideoFilesInput,
                     custom_fps=custom_fps,
                     auto_speed_clip_control=auto_speed_clip_control,
                     avoid_text_clips=avoid_text_clips,
+                    audio_codec=audio_codec,
                     session_state=session_state,
                     progress_callback=progress_callback,
                     console_logger=console_logger,
@@ -704,6 +717,16 @@ def create_ui() -> gr.Blocks:
                         info='Skip source moments with obvious credits, titles, subtitles, captions, UI, or readable text when clean alternatives exist.'
                     )
 
+                    audio_codec = gr.Radio(
+                        choices=[
+                            ('PCM 24-bit (Lossless)', 'pcm_s24le'),
+                            ('AAC 320 kbps (Compatibility)', 'aac'),
+                        ],
+                        value='pcm_s24le',
+                        label='Audio codec',
+                        info='AAC offers wider media player compatibility.'
+                    )
+
                 with gr.Group():
                     gr.Markdown(f'### 🎬 Processing Mode')
                     export_choices = []
@@ -742,6 +765,7 @@ def create_ui() -> gr.Blocks:
                 output_filename, processing_mode, custom_fps,
                 auto_speed_clip_control,
                 avoid_text_clips,
+                audio_codec,
                 session_state
             ],
             outputs=[video_output, status_output, export_download, session_state],
