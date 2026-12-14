@@ -292,6 +292,13 @@ def parse_arguments() -> argparse.Namespace:
         help='Allow clips with visible text overlays'
     )
 
+    parser.add_argument(
+        '--audio-codec',
+        choices=['pcm_s24le', 'aac'],
+        default='pcm_s24le',
+        help='Audio codec: 24-bit PCM or AAC at 320 kbps (default: PCM)'
+    )
+
     return parser.parse_args()
 
 
@@ -461,7 +468,8 @@ def create_music_video(audio_file: str, video_files: VideoList, beat_times: Beat
                       export_format: str = 'auto', use_gpu: bool = True,
                       gpu_encoder: str = None, fps: float = None,
                       auto_speed_clip_control: bool = True,
-                      avoid_text_clips: bool = True) -> str:
+                      avoid_text_clips: bool = True,
+                      audio_codec: str = 'pcm_s24le') -> str:
     """
     Creates a music video with video clips cut to detected beats.
     
@@ -484,6 +492,8 @@ def create_music_video(audio_file: str, video_files: VideoList, beat_times: Beat
         use_gpu: Use GPU acceleration
         gpu_encoder: GPU encoder to use
         fps: Output FPS
+        audio_codec: 'pcm_s24le' for 24-bit PCM or 'aac' for
+                    AAC at 320 kbps with wider playback compatibility
     
     Returns:
         Path to output video file
@@ -492,6 +502,10 @@ def create_music_video(audio_file: str, video_files: VideoList, beat_times: Beat
         raise ValueError("No beats were detected. Cannot create video.")
     if export_format not in ('auto', 'prores_hq'):
         raise ValueError(f'Unsupported export format: {export_format}')
+
+    if audio_codec not in ('pcm_s24le', 'aac'):
+        raise ValueError(f'Unsupported audio codec: {audio_codec}')
+
     is_prores = export_format == 'prores_hq'
 
     video_creation_started = time.perf_counter()
@@ -538,6 +552,7 @@ def create_music_video(audio_file: str, video_files: VideoList, beat_times: Beat
         "output_fps": float(fps),
         "auto_speed_clip_control": bool(auto_speed_clip_control),
         "avoid_text_clips": bool(avoid_text_clips),
+        "audio_codec": audio_codec,
     })
     # Determine mode name
     mode_name = beat_info.get('mode', 'unknown') if beat_info else 'unknown'
@@ -549,6 +564,7 @@ def create_music_video(audio_file: str, video_files: VideoList, beat_times: Beat
         print(f"   • Parallel clip workers: {max_workers}")
     print(f"   • Video processing: {encoder_status}")
     print(f"   • Output FPS: {fps}")
+    print(f"   • Audio codec: {audio_codec}")
     print(f"   • Frame-accurate mode: ENABLED (zero drift)")
     print(f"   • Generation mode: {mode_name}")
     if is_prores:
@@ -732,6 +748,7 @@ def create_music_video(audio_file: str, video_files: VideoList, beat_times: Beat
             gpu_encoder='prores_ks', fps=fps, temp_dir=session_temp_dir,
             output_duration=frame_count_to_seconds(sum(segment_frames), fps),
             clip_frame_counts=segment_frames,
+            audio_codec=audio_codec,
         )
         
         print(f"\n{'='*60}")
@@ -855,6 +872,7 @@ def create_music_video(audio_file: str, video_files: VideoList, beat_times: Beat
             temp_dir=session_temp_dir,
             output_duration=frame_count_to_seconds(sum(segment_frames), fps),
             clip_frame_counts=segment_frames,
+            audio_codec=audio_codec,
         )
         assembly_seconds = time.perf_counter() - assembly_started
         render_info["final_assembly_seconds"] = float(assembly_seconds)
@@ -975,6 +993,7 @@ def main() -> None:
         fps=args.fps,
         auto_speed_clip_control=args.auto_speed_clip_control,
         avoid_text_clips=args.avoid_text_clips,
+        audio_codec=args.audio_codec,
     )
  
     print(f'✅ Music video created successfully: {output_file}')

@@ -213,6 +213,35 @@ def main():
             assert [s['codec_name'] for s in runtime.probe_media(preview)['streams']] == ['h264', 'aac']
             assert [s['codec_name'] for s in runtime.probe_media(state['export_path'])['streams']] == ['h264', 'pcm_s24le']
             report['edge_cases']['ui_preview_and_original_download'] = 'passed'
+            # Verify optional AAC export through the GUI processing pipeline.
+            with patch.object(gui, 'analyze_beats_auto', return_value=(
+                    np.array([0, .5, 1]), {'mode': 'auto'})), \
+                patch.object(gui, 'get_output_dir', return_value=str(OUT)), \
+                patch.object(renderer, 'get_processing_dir',
+                            return_value=str(OUT / 'processing')):
+
+                state = {}
+
+                preview, status, state = gui._process_video_impl(
+                    str(music), [str(source)], 'ui_aac_export.mp4',
+                    'cpu', 30, False, False, state,
+                    audio_codec='aac'
+                )
+
+            assert preview and state['export_path'], status
+            assert preview != state['export_path'], status
+
+            assert [
+                s['codec_name']
+                for s in runtime.probe_media(preview)['streams']
+            ] == ['h264', 'aac']
+
+            assert [
+                s['codec_name']
+                for s in runtime.probe_media(state['export_path'])['streams']
+            ] == ['h264', 'aac']
+
+            report['edge_cases']['ui_aac_export'] = 'passed'
         report['passed'] = True
     finally:
         (OUT / 'report.json').write_text(json.dumps(report, indent=2), encoding='utf8')
