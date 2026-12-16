@@ -295,6 +295,71 @@ bin/models/mmproj-F16.gguf
 
 Media processing uses the bundled portable **FFmpeg `9.0.2` full build** (`bin/ffmpeg/ffmpeg.exe` and `ffprobe.exe` with Vulkan and `libplacebo` support). Install current GPU drivers with Vulkan support for Taichi, Qwen3.5-2B, and Vulkan Video; NVIDIA NVENC modes require a supported NVIDIA GPU.
 
+### Optional Near-CFR GPU Analysis
+
+Some recording applications produce videos with minor timestamp variations, even when recording at a nominally constant frame rate. These sources may be classified as variable frame rate (VFR), preventing them from using the existing single-pass GPU analysis pipeline.
+
+BeatSync can optionally inspect packet timestamps to determine whether these sources are sufficiently close to constant frame rate (near-CFR) to use single-pass analysis.
+
+#### Enabling the optimisation
+
+In PowerShell:
+
+```powershell
+$env:BEATSYNC_NEAR_CFR = "1"
+.\run.bat
+```
+
+To disable it:
+
+```powershell
+Remove-Item Env:BEATSYNC_NEAR_CFR -ErrorAction SilentlyContinue
+```
+
+The optimisation is disabled by default.
+
+#### Validation and compatibility
+
+The initial implementation conservatively supports progressive H.264 MP4 sources with a single video stream, zero-based timestamps and consistent frame-count metadata.
+
+Validation includes:
+
+- Packet count and timestamp completeness.
+- Duplicate timestamp detection.
+- Cumulative timestamp drift.
+- Individual frame interval variation.
+- Packet duration and stream endpoint consistency.
+- Exact rational arithmetic against both nominal and average frame-rate grids.
+
+Timing discrepancies must remain within a quarter-frame tolerance.
+
+Sources that fail validation automatically use the existing direct analysis pipeline. Existing CFR handling, CPU analysis and persistent analysis cache compatibility are preserved.
+
+#### Performance
+
+An isolated benchmark was performed using five gameplay recordings on an Intel Core i7-14700K and NVIDIA RTX 4060 Ti 16GB, with Qwen inference disabled and persistent analysis caching bypassed.
+
+| Metric | Existing analysis | Near-CFR analysis |
+|---|---:|---:|
+| Total analysis time | 37.740s | 20.671s |
+| Candidate scoring time | 17.938s | 0.774s |
+| Candidates generated | 40 | 40 |
+| Analysis throughput | 4.87x real time | 8.88x real time |
+
+This represents a 45.23% reduction in visual analysis time and a 95.69% reduction in candidate scoring time for the tested sources.
+
+All candidate IDs were preserved, and visual duplicate decisions agreed across 779 of 780 candidate pairs.
+
+Results depend on hardware, source characteristics and validation eligibility. Single-pass analysis is not guaranteed to produce bit-identical visual metrics.
+
+#### Benchmarking
+
+The included `scripts/benchmark_visual_analysis.py` script measures visual analysis independently of Qwen inference and persistent analysis caching.
+
+The `scripts/benchmark_visual_uniqueness.py` script compares visual duplicate decisions between two benchmark reports.
+
+Regression coverage is provided by `scripts/test_frame_timing.py` and `scripts/test_near_cfr_integration.py`.
+
 ---
 
 ## 🎬 Export Modes
