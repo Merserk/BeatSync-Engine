@@ -6,6 +6,7 @@ encoder listing. Unsupported codecs retain GPU filtering after CPU decoding.
 
 from dataclasses import dataclass
 from functools import lru_cache
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -22,6 +23,8 @@ from ffmpeg_runtime import (FFMPEG_EXE, MediaError, run_media_command,
                             video_resolution, video_stream, video_fps)
 from gpu_devices import (get_cuda_gpu, get_discrete_gpu,
                          ffmpeg_gpu_environment)
+
+from frame_timing import inspect_near_cfr
 
 
 _PROBE_LOCK = threading.RLock()
@@ -204,7 +207,24 @@ def decoded_analysis_frames(video_file, max_width=768, route=None, analysis_fps=
     if stream.get('color_space') == 'bt2020c':
         raise MediaError('Constant-luminance BT.2020 requires native FFmpeg color conversion')
     if stream.get('avg_frame_rate') != stream.get('r_frame_rate'):
-        raise MediaError('Variable frame rate requires the direct timestamp-aware source path')
+        if os.environ.get('BEATSYNC_NEAR_CFR', '0') != '1':
+            raise MediaError(
+                'Variable frame rate requires the direct timestamp-aware source path'
+            )
+
+        timing = inspect_near_cfr(video_file)
+
+        if not timing.eligible:
+            raise MediaError(
+                f'Near-CFR validation rejected source: {timing.reason}'
+            )
+
+        print(
+            f'   Near-CFR validation passed: '
+            f'{timing.frame_count} frames, '
+            f'max drift {timing.max_drift_frames:.4f} frames, '
+            f'max interval error {timing.max_interval_error_frames:.4f} frames'
+        )
     width, height = video_resolution(video_file)
     width = max(2, min(max_width, width) // 2 * 2)
     height = max(2, int(height * width / video_resolution(video_file)[0]) // 2 * 2)

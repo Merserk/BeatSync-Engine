@@ -473,33 +473,100 @@ def _analyze_single_video(
 
     analysis_file = video_file
     gpu_analysis = None
+
     if use_gpu and os.environ.get('BEATSYNC_GPU_SINGLE_PASS', '1') != '0':
         try:
+            single_pass_timings = {}
+
             tick = time.perf_counter()
+
             with decoded_analysis_frames(video_file) as frame_cache:
-                timings['scene_detection_seconds'] = time.perf_counter() - tick
-                timings['analysis_decode_backend'] = frame_cache.backend
-                timings['gpu_analysis_sample_frames'] = frame_cache.count
-                timings['gpu_analysis_sample_fps'] = frame_cache.analysis_fps
+                single_pass_timings['scene_detection_seconds'] = (
+                    time.perf_counter() - tick
+                )
+
+                single_pass_timings['analysis_decode_backend'] = (
+                    frame_cache.backend
+                )
+
+                single_pass_timings['gpu_analysis_sample_frames'] = (
+                    frame_cache.count
+                )
+
+                single_pass_timings['gpu_analysis_sample_fps'] = (
+                    frame_cache.analysis_fps
+                )
+
                 scene_changes_gpu = frame_cache.scene_changes
-                windows_gpu = _make_candidate_windows(_build_boundaries(scene_changes_gpu, duration), duration)
+
+                windows_gpu = _make_candidate_windows(
+                    _build_boundaries(scene_changes_gpu, duration),
+                    duration,
+                )
+
                 tick = time.perf_counter()
-                metrics_gpu = _measure_cached_windows(frame_cache, fps, windows_gpu,
-                                                      _use_gpu_candidate_metrics(use_gpu))
-                timings['candidate_scoring_seconds'] = time.perf_counter() - tick
-                timings['color_conversion_backend'] = frame_cache.color_conversion_backend
-                timings['frame_sampling_backend'] = 'GPU analysis samples at 6 fps'
-                gpu_count = sum(m.get('metrics_backend') == 'Taichi Vulkan' for m in metrics_gpu)
-                timings['gpu_scored_windows'] = gpu_count
-                timings['candidate_metrics_backend'] = ('Taichi Vulkan' if gpu_count == len(metrics_gpu)
-                                                        else 'CPU' if gpu_count == 0 else 'Mixed GPU/CPU fallback')
-                gpu_analysis = scene_changes_gpu, windows_gpu, metrics_gpu
-                print(f"      One-pass GPU source analysis: {frame_cache.backend}, {frame_cache.count} frames, "
-                      f"{len(scene_changes_gpu)} cuts [{_fmt_seconds(timings['scene_detection_seconds'])}]; "
-                      f"scoring {_fmt_seconds(timings['candidate_scoring_seconds'])}")
+
+                metrics_gpu = _measure_cached_windows(
+                    frame_cache,
+                    fps,
+                    windows_gpu,
+                    _use_gpu_candidate_metrics(use_gpu),
+                )
+
+                single_pass_timings['candidate_scoring_seconds'] = (
+                    time.perf_counter() - tick
+                )
+
+                single_pass_timings['color_conversion_backend'] = (
+                    frame_cache.color_conversion_backend
+                )
+
+                single_pass_timings['frame_sampling_backend'] = (
+                    'GPU analysis samples at 6 fps'
+                )
+
+                gpu_count = sum(
+                    m.get('metrics_backend') == 'Taichi Vulkan'
+                    for m in metrics_gpu
+                )
+
+                single_pass_timings['gpu_scored_windows'] = gpu_count
+
+                single_pass_timings['candidate_metrics_backend'] = (
+                    'Taichi Vulkan'
+                    if gpu_count == len(metrics_gpu)
+                    else 'CPU'
+                    if gpu_count == 0
+                    else 'Mixed GPU/CPU fallback'
+                )
+
+            # Commit results only after decoding, scoring and
+            # context-manager cleanup have completed successfully.
+            gpu_analysis = (
+                scene_changes_gpu,
+                windows_gpu,
+                metrics_gpu,
+            )
+
+            timings.update(single_pass_timings)
+
+            print(
+                f"      One-pass GPU source analysis: "
+                f"{timings['analysis_decode_backend']}, "
+                f"{timings['gpu_analysis_sample_frames']} frames, "
+                f"{len(scene_changes_gpu)} cuts "
+                f"[{_fmt_seconds(timings['scene_detection_seconds'])}]; "
+                f"scoring "
+                f"{_fmt_seconds(timings['candidate_scoring_seconds'])}"
+            )
+
         except Exception as exc:
             timings['gpu_single_pass_error'] = str(exc)[-900:]
-            print(f'      One-pass GPU analysis unavailable; using direct analysis: {str(exc)[-900:]}')
+
+            print(
+                f"      One-pass GPU analysis unavailable; "
+                f"using direct analysis: {str(exc)[-900:]}"
+            )
 
     scene_use_gpu = _use_gpu_scene_detection(use_gpu) and analysis_file == video_file
     if use_gpu and not scene_use_gpu and analysis_file == video_file:
